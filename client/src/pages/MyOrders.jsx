@@ -7,6 +7,24 @@ import { getMyOrders } from '../services/orderApi.js';
 import { redirectToPayment } from '../services/paymentApi.js';
 import { formatMoney } from '../utils/money.js';
 
+const isPreorderOrder = (order) => order.order_type === 'preorder';
+
+// A pre-order can be paid only after we have sent its payment link.
+const canPay = (order) =>
+  order.payment_status !== 'paid' &&
+  order.status !== 'Cancelled' &&
+  (!isPreorderOrder(order) || Boolean(order.payment_link_sent_at));
+
+const getOrderStatusLabel = (order) => {
+  const payment = order.payment_status === 'paid' ? 'Paid' : 'Unpaid';
+
+  if (isPreorderOrder(order) && order.payment_status !== 'paid' && order.status === 'Preorder') {
+    return order.payment_link_sent_at ? 'Pre-order · Ready for payment' : 'Pre-order secured · Payment link coming';
+  }
+
+  return `${order.status} · ${payment}`;
+};
+
 function MyOrders() {
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -89,9 +107,9 @@ function MyOrders() {
                   <div className="text-right">
                     <p className="text-sm font-medium">{formatMoney(order.total || 0, currency)}</p>
                     <p className="mt-1 text-sm text-allavanchy-graphite">
-                      {order.status} · {order.payment_status === 'paid' ? 'Paid' : 'Unpaid'}
+                      {getOrderStatusLabel(order)}
                     </p>
-                    {order.payment_status !== 'paid' && order.status !== 'Cancelled' && (
+                    {canPay(order) && (
                       <button
                         className="av-button-primary mt-3"
                         disabled={payingOrderId === order.id}

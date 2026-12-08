@@ -11,7 +11,7 @@ const needsSizeChoice = (item) => !Array.isArray(item.sizes) || item.sizes.lengt
 
 function Wishlist() {
   const { wishlistItems, removeFromWishlist, clearWishlist } = useWishlist();
-  const { addToCart, currency } = useCart();
+  const { addToCart, currency, isPreorder } = useCart();
 
   return (
     <AnimatedPage className="bg-allavanchy-ivory pb-20 pt-28">
@@ -62,11 +62,11 @@ function Wishlist() {
                   ) : (
                     <button
                       className="av-button-primary flex-1 disabled:cursor-not-allowed disabled:opacity-50"
-                      disabled={item.stock === 0}
+                      disabled={!isPreorder && item.stock === 0}
                       onClick={() => addToCart(item)}
                       type="button"
                     >
-                      {item.stock === 0 ? 'Out of Stock' : 'Add to Cart'}
+                      {!isPreorder && item.stock === 0 ? 'Out of Stock' : isPreorder ? 'Pre-order Now' : 'Add to Cart'}
                     </button>
                   )}
                   <button

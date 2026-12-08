@@ -1,12 +1,34 @@
-import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Check, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import useAuth from '../../hooks/useAuth.js';
+import {
+  getPasswordChecks,
+  NAME_MAX_LENGTH,
+  normalizeName,
+  PASSWORD_MAX_LENGTH,
+  validateName,
+} from '../../utils/accountValidation.js';
+
+const EMPTY_FORM = { name: '', email: '', password: '' };
 
 function AuthModal() {
   const { isAuthModalOpen, closeAuthModal, login, register, authError } = useAuth();
   const [mode, setMode] = useState('login');
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [touched, setTouched] = useState({ name: false, password: false });
+  const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const isRegister = mode === 'register';
+
+  const nameError = isRegister ? validateName(form.name) : '';
+
+  const passwordChecks = useMemo(
+    () => (isRegister ? getPasswordChecks(form.password, { name: form.name, email: form.email }) : []),
+    [isRegister, form.password, form.name, form.email],
+  );
+
+  const passwordIsValid = passwordChecks.every((check) => check.passed);
 
   useEffect(() => {
     if (!isAuthModalOpen) return undefined;
@@ -22,20 +44,40 @@ function AuthModal() {
   if (!isAuthModalOpen) return null;
 
   const updateField = (event) => {
+    setFormError('');
     setForm((currentForm) => ({
       ...currentForm,
       [event.target.name]: event.target.value,
     }));
   };
 
+  const markTouched = (event) => {
+    setTouched((current) => ({ ...current, [event.target.name]: true }));
+  };
+
   const submitForm = async (event) => {
     event.preventDefault();
+
+    if (isRegister) {
+      setTouched({ name: true, password: true });
+
+      if (nameError) {
+        setFormError(nameError);
+        return;
+      }
+
+      if (!passwordIsValid) {
+        setFormError('Please choose a stronger password that meets every rule below.');
+        return;
+      }
+    }
+
     setIsSubmitting(true);
 
     if (mode === 'login') {
       await login({ email: form.email, password: form.password });
     } else {
-      await register({ name: form.name, email: form.email, password: form.password });
+      await register({ name: normalizeName(form.name), email: form.email, password: form.password });
     }
 
     setIsSubmitting(false);
@@ -43,13 +85,18 @@ function AuthModal() {
 
   const switchMode = () => {
     setMode((currentMode) => (currentMode === 'login' ? 'register' : 'login'));
-    setForm({ name: '', email: '', password: '' });
+    setForm(EMPTY_FORM);
+    setTouched({ name: false, password: false });
+    setFormError('');
   };
+
+  const shownError = formError || authError;
+  const showNameError = isRegister && touched.name && nameError;
 
   return (
     <div
       aria-modal="true"
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 px-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/50 px-4 py-6"
       role="dialog"
     >
       <div className="relative w-full max-w-md rounded-luxury bg-allavanchy-ivory p-8 shadow-luxury-soft">
@@ -72,23 +119,34 @@ function AuthModal() {
             : 'Create an account to start shopping.'}
         </p>
 
-        <form className="mt-6 space-y-4" onSubmit={submitForm}>
-          {authError && (
-            <p className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">{authError}</p>
+        <form className="mt-6 space-y-4" noValidate={isRegister} onSubmit={submitForm}>
+          {shownError && (
+            <p className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+              {shownError}
+            </p>
           )}
 
-          {mode === 'register' && (
+          {isRegister && (
             <label className="block">
-              <span className="av-caption">Name</span>
+              <span className="av-caption">Full name</span>
               <input
+                aria-describedby={showNameError ? 'auth-name-error' : undefined}
+                aria-invalid={Boolean(showNameError)}
                 autoComplete="name"
                 className="av-input mt-2"
+                maxLength={NAME_MAX_LENGTH}
                 name="name"
+                onBlur={markTouched}
                 onChange={updateField}
                 required
                 type="text"
                 value={form.name}
               />
+              {showNameError && (
+                <span className="mt-1 block text-xs text-red-700" id="auth-name-error">
+                  {nameError}
+                </span>
+              )}
             </label>
           )}
 
@@ -108,15 +166,41 @@ function AuthModal() {
           <label className="block">
             <span className="av-caption">Password</span>
             <input
+              aria-describedby={isRegister ? 'auth-password-rules' : undefined}
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               className="av-input mt-2"
+              maxLength={isRegister ? PASSWORD_MAX_LENGTH : undefined}
               name="password"
+              onBlur={markTouched}
               onChange={updateField}
               required
               type="password"
               value={form.password}
             />
           </label>
+
+          {isRegister && (form.password || touched.password) && (
+            <ul className="grid gap-1 text-xs" id="auth-password-rules">
+              {passwordChecks.map((check) => (
+                <li
+                  className={`flex items-center gap-2 ${
+                    check.passed ? 'text-green-700' : 'text-allavanchy-graphite'
+                  }`}
+                  key={check.id}
+                >
+                  {check.passed ? (
+                    <Check aria-hidden="true" size={13} strokeWidth={2} />
+                  ) : (
+                    <X aria-hidden="true" size={13} strokeWidth={2} />
+                  )}
+                  <span>
+                    {check.label}
+                    <span className="sr-only">{check.passed ? ' (met)' : ' (not met)'}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
 
           <button className="av-button-primary w-full" disabled={isSubmitting} type="submit">
             {isSubmitting ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}

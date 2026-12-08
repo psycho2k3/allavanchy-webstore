@@ -8,6 +8,10 @@ const cartStorageKeyPrefix = 'allavanchy-cart';
 
 export const DEFAULT_CART_SIZE = 'One Size';
 
+// In pre-order mode stock is not reserved, so lines are capped here instead
+// (the API enforces the same limit).
+export const PREORDER_MAX_QUANTITY = 10;
+
 export const CartContext = createContext(null);
 
 function getCartStorageKey(userId) {
@@ -74,14 +78,25 @@ export function CartProvider({ children }) {
   // Pricing rules come from the API so checkout totals match what Paystack charges.
   const [checkoutConfig, setCheckoutConfig] = useState({ currency: 'USD', shipping_flat_fee: 0, tax_rate: 0 });
 
+  // Pre-order mode (set by the admin) swaps stock limits and payment for a reservation.
+  const [orderMode, setOrderMode] = useState({ isPreorder: false, note: '' });
+  const { isPreorder } = orderMode;
+
   useEffect(() => {
     let isMounted = true;
 
     getPublicSettings()
       .then((settings) => {
-        if (isMounted && settings?.checkout) {
+        if (!isMounted) return;
+
+        if (settings?.checkout) {
           setCheckoutConfig(settings.checkout);
         }
+
+        setOrderMode({
+          isPreorder: settings?.order_mode === 'preorder',
+          note: settings?.preorder_note || '',
+        });
       })
       .catch(() => {});
 
@@ -104,7 +119,7 @@ export function CartProvider({ children }) {
       const cartItemId = `${product.id || product.name}-${size}`;
       const existingItem = items.find((item) => item.cartItemId === cartItemId);
       const stock = toStock(product.stock);
-      const maxQuantity = getMaxQuantity(stock);
+      const maxQuantity = isPreorder ? PREORDER_MAX_QUANTITY : getMaxQuantity(stock);
 
       if (maxQuantity < 1) return items;
 
@@ -131,17 +146,23 @@ export function CartProvider({ children }) {
         },
       ];
     });
-  }, [setCartItems]);
+  }, [isPreorder, setCartItems]);
 
   const increaseQuantity = useCallback((cartItemId) => {
     setCartItems((items) =>
       items.map((item) =>
         item.cartItemId === cartItemId
-          ? { ...item, quantity: Math.min(item.quantity + 1, Math.max(1, getMaxQuantity(item.stock))) }
+          ? {
+              ...item,
+              quantity: Math.min(
+                item.quantity + 1,
+                isPreorder ? PREORDER_MAX_QUANTITY : Math.max(1, getMaxQuantity(item.stock)),
+              ),
+            }
           : item,
       ),
     );
-  }, [setCartItems]);
+  }, [isPreorder, setCartItems]);
 
   const decreaseQuantity = useCallback((cartItemId) => {
     setCartItems((items) =>
@@ -180,7 +201,7 @@ export function CartProvider({ children }) {
           .map((item) => {
             const product = productsById.get(String(item.id));
             const stock = toStock(product.stock);
-            const maxQuantity = getMaxQuantity(stock);
+            const maxQuantity = isPreorder ? PREORDER_MAX_QUANTITY : getMaxQuantity(stock);
 
             return {
               ...item,
@@ -193,7 +214,7 @@ export function CartProvider({ children }) {
     } catch {
       // Keep the stored prices; the API re-prices the order on submit anyway.
     }
-  }, [setCartItems]);
+  }, [isPreorder, setCartItems]);
 
   const subtotal = useMemo(
     () => cartItems.reduce((total, item) => total + item.price * item.quantity, 0),
@@ -216,6 +237,8 @@ export function CartProvider({ children }) {
       estimatedTax,
       grandTotal,
       increaseQuantity,
+      isPreorder,
+      preorderNote: orderMode.note,
       refreshCartItems,
       removeItem,
       shipping,
@@ -230,6 +253,8 @@ export function CartProvider({ children }) {
       estimatedTax,
       grandTotal,
       increaseQuantity,
+      isPreorder,
+      orderMode.note,
       refreshCartItems,
       removeItem,
       shipping,

@@ -50,6 +50,8 @@ const SiteSettings = {
 
     async updateSettings({
         site_mode,
+        order_mode,
+        preorder_note,
         landing_button_label,
         hero_eyebrow,
         hero_heading,
@@ -69,6 +71,8 @@ const SiteSettings = {
                 hero_heading=COALESCE($4, hero_heading),
                 hero_subtext=COALESCE($5, hero_subtext),
                 hero_button_label=COALESCE($6, hero_button_label),
+                order_mode=COALESCE($7, order_mode),
+                preorder_note=COALESCE($8, preorder_note),
                 updated_at=NOW()
             WHERE id = 1
             RETURNING *
@@ -79,7 +83,9 @@ const SiteSettings = {
                 hero_eyebrow,
                 hero_heading,
                 hero_subtext,
-                hero_button_label
+                hero_button_label,
+                order_mode,
+                preorder_note
             ]
         );
 

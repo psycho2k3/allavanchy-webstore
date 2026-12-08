@@ -1,4 +1,48 @@
 const db = require("../config/database");
+const {
+    shouldRestoreStockOnCancel,
+    shouldReserveStockOnReopen,
+    getPaymentLinkBlocker
+} = require("../utils/preorder");
+
+const httpError = (status, message) => {
+    const error = new Error(message);
+    error.status = status;
+    return error;
+};
+
+// Takes the stock for every item of an order (all sizes of a product
+// combined). Throws a 409 if any product no longer has enough. Items whose
+// product was deleted (product_id NULL) are skipped. Must run inside a
+// transaction on `client`.
+const reserveOrderStock = async (client, orderId) => {
+    const items = await client.query(
+        `
+        SELECT product_id, MIN(product_name) AS product_name, SUM(quantity)::int AS quantity
+        FROM order_items
+        WHERE order_id = $1 AND product_id IS NOT NULL
+        GROUP BY product_id
+        ORDER BY product_id ASC
+        `,
+        [orderId]
+    );
+
+    for (const item of items.rows) {
+        const reserved = await client.query(
+            `
+            UPDATE products
+            SET stock = stock - $1, updated_at = NOW()
+            WHERE id = $2 AND stock >= $1
+            RETURNING id
+            `,
+            [item.quantity, item.product_id]
+        );
+
+        if (reserved.rows.length === 0) {
+            throw httpError(409, `${item.product_name} does not have enough stock`);
+        }
+    }
+};
 
 const AdminOrder = {
     async getAll({ page = 1, limit = 20, search, status } = {}) {
@@ -27,6 +71,8 @@ const AdminOrder = {
                 o.total,
                 o.status,
                 o.payment_status,
+                o.order_type,
+                o.payment_link_sent_at,
                 o.created_at,
                 u.name AS customer_name,
                 u.email AS customer_email
@@ -95,9 +141,11 @@ const AdminOrder = {
     },
 
     /*
-     * Cancelling an order releases its stock; re-opening a cancelled order
-     * reserves it again. Both happen in the same transaction as the status
-     * change. Items whose product was deleted (product_id NULL) are skipped.
+     * Cancelling an order releases its stock (only if it holds any: a
+     * pre-order that has not been released holds none); re-opening a
+     * cancelled order reserves it again. Both happen in the same
+     * transaction as the status change. Items whose product was deleted
+     * (product_id NULL) are skipped.
      */
     async updateStatus(id, status) {
         const client = await db.connect();
@@ -107,7 +155,7 @@ const AdminOrder = {
 
             const current = await client.query(
                 `
-                SELECT id, status
+                SELECT id, status, order_type, stock_reserved, payment_link_sent_at
                 FROM orders
                 WHERE id = $1
                 FOR UPDATE
@@ -115,77 +163,124 @@ const AdminOrder = {
                 [id]
             );
 
-            if (!current.rows[0]) {
+            const order = current.rows[0];
+
+            if (!order) {
                 await client.query("ROLLBACK");
                 return null;
             }
 
-            const wasCancelled = current.rows[0].status === "Cancelled";
+            const wasCancelled = order.status === "Cancelled";
             const isCancelled = status === "Cancelled";
+            let stockReserved = order.stock_reserved;
 
             if (!wasCancelled && isCancelled) {
-                await client.query(
-                    `
-                    UPDATE products p
-                    SET stock = p.stock + oi.quantity, updated_at = NOW()
-                    FROM (
-                        SELECT product_id, SUM(quantity)::int AS quantity
-                        FROM order_items
-                        WHERE order_id = $1 AND product_id IS NOT NULL
-                        GROUP BY product_id
-                    ) oi
-                    WHERE p.id = oi.product_id
-                    `,
-                    [id]
-                );
+                if (shouldRestoreStockOnCancel(order)) {
+                    await client.query(
+                        `
+                        UPDATE products p
+                        SET stock = p.stock + oi.quantity, updated_at = NOW()
+                        FROM (
+                            SELECT product_id, SUM(quantity)::int AS quantity
+                            FROM order_items
+                            WHERE order_id = $1 AND product_id IS NOT NULL
+                            GROUP BY product_id
+                        ) oi
+                        WHERE p.id = oi.product_id
+                        `,
+                        [id]
+                    );
+                }
+
+                stockReserved = false;
             }
 
-            if (wasCancelled && !isCancelled) {
-                const items = await client.query(
-                    `
-                    SELECT product_id, MIN(product_name) AS product_name, SUM(quantity)::int AS quantity
-                    FROM order_items
-                    WHERE order_id = $1 AND product_id IS NOT NULL
-                    GROUP BY product_id
-                    ORDER BY product_id ASC
-                    `,
-                    [id]
-                );
-
-                for (const item of items.rows) {
-                    const reserved = await client.query(
-                        `
-                        UPDATE products
-                        SET stock = stock - $1, updated_at = NOW()
-                        WHERE id = $2 AND stock >= $1
-                        RETURNING id
-                        `,
-                        [item.quantity, item.product_id]
-                    );
-
-                    if (reserved.rows.length === 0) {
-                        const error = new Error(
-                            `${item.product_name} does not have enough stock`
-                        );
-                        error.status = 409;
-                        throw error;
-                    }
-                }
+            if (wasCancelled && !isCancelled && shouldReserveStockOnReopen(order)) {
+                await reserveOrderStock(client, id);
+                stockReserved = true;
             }
 
             const result = await client.query(
                 `
                 UPDATE orders
-                SET status = $1, updated_at = NOW()
+                SET status = $1, stock_reserved = $3, updated_at = NOW()
                 WHERE id = $2
                 RETURNING *
                 `,
-                [status, id]
+                [status, id, stockReserved]
             );
 
             await client.query("COMMIT");
 
             return result.rows[0];
+        } catch (error) {
+            await client.query("ROLLBACK");
+            throw error;
+        } finally {
+            client.release();
+        }
+    },
+
+    /*
+     * Opens payment for a pre-order: reserves its stock (409 if there is not
+     * enough), stamps payment_link_sent_at, then calls `notify(order)` to
+     * email the customer. Everything is in one transaction, so if the email
+     * cannot be sent nothing changes and the admin can try again. Calling it
+     * again for an order that was already released just re-sends the email.
+     */
+    async releasePayment(id, notify) {
+        const client = await db.connect();
+
+        try {
+            await client.query("BEGIN");
+
+            const found = await client.query(
+                `
+                SELECT o.*, u.name AS customer_name, u.email AS customer_email
+                FROM orders o
+                LEFT JOIN users u ON u.id = o.user_id
+                WHERE o.id = $1
+                FOR UPDATE OF o
+                `,
+                [id]
+            );
+
+            const order = found.rows[0];
+            const blocker = getPaymentLinkBlocker(order);
+
+            if (blocker) {
+                throw httpError(blocker.status, blocker.message);
+            }
+
+            if (!order.customer_email) {
+                throw httpError(400, "This customer has no email address");
+            }
+
+            if (!order.stock_reserved) {
+                await reserveOrderStock(client, id);
+            }
+
+            const updated = await client.query(
+                `
+                UPDATE orders
+                SET stock_reserved = TRUE, payment_link_sent_at = NOW(), updated_at = NOW()
+                WHERE id = $1
+                RETURNING *
+                `,
+                [id]
+            );
+
+            const released = {
+                ...updated.rows[0],
+                customer_name: order.customer_name,
+                customer_email: order.customer_email
+            };
+
+            await notify(released);
+
+            await client.query("COMMIT");
+
+            return released;
         } catch (error) {
             await client.query("ROLLBACK");
             throw error;

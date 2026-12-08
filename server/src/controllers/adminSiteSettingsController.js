@@ -2,8 +2,10 @@ const SiteSettings = require("../models/SiteSettings");
 const { sendError } = require("../utils/http");
 
 const allowedModes = ["full", "landing"];
+const allowedOrderModes = ["live", "preorder"];
 
 const textFields = [
+    "preorder_note",
     "landing_button_label",
     "hero_eyebrow",
     "hero_heading",
@@ -24,6 +26,8 @@ exports.updateSettings = async (req, res) => {
     try {
         const {
             site_mode,
+            order_mode,
+            preorder_note,
             landing_button_label,
             hero_eyebrow,
             hero_heading,
@@ -34,6 +38,12 @@ exports.updateSettings = async (req, res) => {
         if (site_mode !== undefined && !allowedModes.includes(site_mode)) {
             return res.status(400).json({
                 message: "Invalid site mode"
+            });
+        }
+
+        if (order_mode !== undefined && !allowedOrderModes.includes(order_mode)) {
+            return res.status(400).json({
+                message: "Invalid ordering mode"
             });
         }
 
@@ -50,6 +60,8 @@ exports.updateSettings = async (req, res) => {
 
         const settings = await SiteSettings.updateSettings({
             site_mode,
+            order_mode,
+            preorder_note,
             landing_button_label,
             hero_eyebrow,
             hero_heading,

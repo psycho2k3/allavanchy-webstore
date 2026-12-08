@@ -22,7 +22,7 @@ const AdminDashboard = {
             db.query(`
                 SELECT
                     COUNT(*)::int AS total_orders,
-                    COUNT(*) FILTER (WHERE status = 'Pending')::int AS pending_orders,
+                    COUNT(*) FILTER (WHERE status IN ('Pending', 'Preorder'))::int AS pending_orders,
                     COUNT(*) FILTER (WHERE status IN ('Delivered', 'Completed'))::int AS completed_orders,
                     COUNT(*) FILTER (WHERE status = 'Cancelled')::int AS cancelled_orders
                 FROM orders

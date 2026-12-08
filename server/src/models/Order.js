@@ -17,7 +17,9 @@ const orderItemColumns = `
 const Order = {
 
 
-    async createWithItems({ user_id, items, shipping }) {
+    // A pre-order (preorder = true) is created with status 'Preorder' and
+    // reserves no stock; stock is reserved later, when its payment link is sent.
+    async createWithItems({ user_id, items, shipping, preorder = false }) {
 
         const client = await db.connect();
 
@@ -30,8 +32,8 @@ const Order = {
             const orderResult = await client.query(
                 `
                 INSERT INTO orders
-                (user_id, total, shipping_name, shipping_address, shipping_city, shipping_postal_code, shipping_phone)
-                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                (user_id, total, shipping_name, shipping_address, shipping_city, shipping_postal_code, shipping_phone, order_type, status, stock_reserved)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
                 RETURNING *
                 `,
                 [
@@ -41,7 +43,10 @@ const Order = {
                     shipping.address,
                     shipping.city,
                     shipping.postal_code,
-                    shipping.phone
+                    shipping.phone,
+                    preorder ? "preorder" : "standard",
+                    preorder ? "Preorder" : "Pending",
+                    !preorder
                 ]
             );
 
@@ -65,7 +70,8 @@ const Order = {
                 (a, b) => Number(a.product_id) - Number(b.product_id)
             );
 
-            for (const reservation of reservations) {
+            // A pre-order reserves nothing here.
+            for (const reservation of preorder ? [] : reservations) {
 
                 const stockResult = await client.query(
                     `
@@ -252,7 +258,7 @@ const Order = {
                 payment_status = 'paid',
                 payment_reference = $2,
                 paid_at = COALESCE(paid_at, NOW()),
-                status = CASE WHEN status = 'Pending' THEN 'Processing' ELSE status END,
+                status = CASE WHEN status IN ('Pending', 'Preorder') THEN 'Processing' ELSE status END,
                 updated_at = NOW()
             WHERE id = $1
                 AND payment_status <> 'paid'

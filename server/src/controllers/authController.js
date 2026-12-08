@@ -2,6 +2,11 @@ const User = require("../models/User");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const { sendError } = require("../utils/http");
+const {
+    normalizeName,
+    validateName,
+    validatePassword
+} = require("../utils/accountValidation");
 
 const isValidEmail = (value) => {
     return typeof value === "string" &&
@@ -14,18 +19,35 @@ exports.register = async (req, res) => {
 
     try {
 
-        const name = typeof req.body.name === "string"
-            ? req.body.name.trim()
+        const body = req.body || {};
+        const name = normalizeName(body.name);
+        const email = typeof body.email === "string"
+            ? body.email.trim().toLowerCase()
             : "";
-        const email = typeof req.body.email === "string"
-            ? req.body.email.trim().toLowerCase()
-            : "";
-        const { password } = req.body;
+        const { password } = body;
 
-        if (!name || !isValidEmail(email) ||
-            typeof password !== "string" || password.length < 8) {
+        const nameError = validateName(name);
+
+        if (nameError) {
             return res.status(400).json({
-                message: "Name, a valid email, and a password of at least 8 characters are required"
+                message: nameError
+            });
+        }
+
+        if (!isValidEmail(email)) {
+            return res.status(400).json({
+                message: "A valid email is required"
+            });
+        }
+
+        const passwordErrors = validatePassword(password, { name, email });
+
+        if (passwordErrors.length > 0) {
+            return res.status(400).json({
+                message: "Password is not strong enough",
+                errors: passwordErrors.map(
+                    (rule) => `Password needs: ${rule}`
+                )
             });
         }
 

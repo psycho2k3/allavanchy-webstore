@@ -24,6 +24,10 @@ server/node_modules/
 # Editor
 .vscode/
 
+# Claude Code notes (never commit)
+claude.md
+CLAUDE.md
+
 # OS
 .DS_Store
 Thumbs.db

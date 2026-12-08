@@ -19,6 +19,7 @@ router.get("/dashboard", requirePermission("dashboard:read"), adminDashboardCont
 router.get("/orders", requirePermission("orders:read"), adminOrderController.getOrders);
 router.get("/orders/:id", requirePermission("orders:read"), adminOrderController.getOrder);
 router.patch("/orders/:id/status", requirePermission("orders:write"), adminOrderController.updateOrderStatus);
+router.post("/orders/:id/payment-link", requirePermission("orders:write"), adminOrderController.sendPaymentLink);
 
 router.get("/customers", requirePermission("customers:read"), adminUserController.getCustomers);
 

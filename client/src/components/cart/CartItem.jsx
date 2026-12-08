@@ -1,11 +1,12 @@
 import { Minus, Plus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getImageUrl } from '../../services/mediaService.js';
-import { getMaxQuantity } from '../../context/CartContext.jsx';
+import { getMaxQuantity, PREORDER_MAX_QUANTITY } from '../../context/CartContext.jsx';
 import { formatMoney } from '../../utils/money.js';
 
-function CartItem({ currency, item, onDecrease, onIncrease, onRemove }) {
-  const isAtStockLimit = item.quantity >= getMaxQuantity(item.stock);
+function CartItem({ currency, isPreorder = false, item, onDecrease, onIncrease, onRemove }) {
+  const maxQuantity = isPreorder ? PREORDER_MAX_QUANTITY : getMaxQuantity(item.stock);
+  const isAtStockLimit = item.quantity >= maxQuantity;
 
   return (
     <article className="grid grid-cols-[88px_1fr] gap-4 border-b border-allavanchy-stone py-6 sm:grid-cols-[120px_1fr]">
@@ -27,7 +28,11 @@ function CartItem({ currency, item, onDecrease, onIncrease, onRemove }) {
           </Link>
           <p className="mt-2 text-sm text-allavanchy-graphite">Size: {item.size}</p>
           <p className="mt-1 text-sm text-allavanchy-graphite">{formatMoney(item.price, currency)}</p>
-          {item.stock === 0 ? (
+          {isPreorder ? (
+            <p className="mt-1 text-xs text-allavanchy-graphite">
+              Pre-order{isAtStockLimit ? ` · limit ${PREORDER_MAX_QUANTITY} per piece` : ''}
+            </p>
+          ) : item.stock === 0 ? (
             <p className="mt-1 text-sm text-red-700">Out of stock</p>
           ) : isAtStockLimit ? (
             <p className="mt-1 text-xs text-allavanchy-graphite">Only {item.stock} available</p>

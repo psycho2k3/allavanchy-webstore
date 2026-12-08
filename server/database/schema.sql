@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS orders (
     user_id BIGINT REFERENCES users(id),
     total NUMERIC(12, 2) NOT NULL CHECK (total >= 0),
     status VARCHAR(20) NOT NULL DEFAULT 'Pending'
-        CHECK (status IN ('Pending', 'Processing', 'Shipped', 'Delivered', 'Completed', 'Cancelled', 'Refunded')),
+        CHECK (status IN ('Pending', 'Preorder', 'Processing', 'Shipped', 'Delivered', 'Completed', 'Cancelled', 'Refunded')),
     shipping_name VARCHAR(255) NOT NULL,
     shipping_address TEXT NOT NULL,
     shipping_city VARCHAR(150) NOT NULL,
@@ -45,6 +45,11 @@ CREATE TABLE IF NOT EXISTS orders (
         CHECK (payment_status IN ('unpaid', 'paid', 'failed', 'refunded')),
     payment_reference VARCHAR(100) UNIQUE,
     paid_at TIMESTAMPTZ,
+    order_type VARCHAR(20) NOT NULL DEFAULT 'standard'
+        CHECK (order_type IN ('standard', 'preorder')),
+    -- FALSE for a pre-order until its payment link is sent, and for cancelled orders.
+    stock_reserved BOOLEAN NOT NULL DEFAULT TRUE,
+    payment_link_sent_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -85,6 +90,9 @@ CREATE TABLE IF NOT EXISTS site_settings (
     id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
     site_mode VARCHAR(20) NOT NULL DEFAULT 'full'
         CHECK (site_mode IN ('full', 'landing')),
+    order_mode VARCHAR(20) NOT NULL DEFAULT 'live'
+        CHECK (order_mode IN ('live', 'preorder')),
+    preorder_note TEXT NOT NULL DEFAULT '',
     landing_button_label VARCHAR(150) NOT NULL DEFAULT '',
     landing_image_url TEXT,
     hero_eyebrow VARCHAR(255) NOT NULL DEFAULT '',

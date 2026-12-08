@@ -1,5 +1,8 @@
 const AdminOrder = require("../models/AdminOrder");
+const { getCheckoutConfig } = require("../config/checkout");
+const { sendOrderEmail } = require("../services/orderMailer");
 const { isValidId, sendError } = require("../utils/http");
+const { buildPaymentLinkEmail } = require("../utils/preorder");
 
 const toPositiveInteger = (value, fallback) => {
     const parsed = Number.parseInt(value, 10);
@@ -8,6 +11,7 @@ const toPositiveInteger = (value, fallback) => {
 
 const allowedStatuses = [
     "Pending",
+    "Preorder",
     "Processing",
     "Shipped",
     "Delivered",
@@ -82,5 +86,50 @@ exports.updateOrderStatus = async (req, res) => {
         res.json(order);
     } catch (error) {
         return sendError(res, error, "Failed to update order status");
+    }
+};
+
+// POST /api/admin/orders/:id/payment-link
+// Opens payment for a pre-order and emails the customer. See
+// AdminOrder.releasePayment: if the email fails, nothing is changed.
+exports.sendPaymentLink = async (req, res) => {
+    try {
+        if (!isValidId(req.params.id)) {
+            return res.status(400).json({
+                message: "Invalid order id"
+            });
+        }
+
+        const { currency } = getCheckoutConfig();
+        const storefrontUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
+
+        const order = await AdminOrder.releasePayment(req.params.id, async (released) => {
+            try {
+                await sendOrderEmail({
+                    to: released.customer_email,
+                    ...buildPaymentLinkEmail({
+                        customerName: released.customer_name,
+                        orderId: released.id,
+                        total: released.total,
+                        currency,
+                        ordersUrl: `${storefrontUrl}/orders`
+                    })
+                });
+            } catch (mailError) {
+                console.error(`Payment link email failed for order ${released.id}:`, mailError);
+
+                const error = new Error(
+                    mailError.message === "Email is not configured"
+                        ? "Email is not configured, so the payment link could not be sent. Nothing was changed."
+                        : "The payment link email could not be sent. Nothing was changed."
+                );
+                error.status = 424;
+                throw error;
+            }
+        });
+
+        res.json(order);
+    } catch (error) {
+        return sendError(res, error, "Failed to send payment link");
     }
 };

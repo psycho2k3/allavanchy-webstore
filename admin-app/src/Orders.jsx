@@ -7,8 +7,12 @@ import "./admin.css";
 
 const PAGE_SIZE = 20;
 
+// "Preorder" is the stored value; show it as "Pre-order".
+const statusLabel = (status) => (status === "Preorder" ? "Pre-order" : status);
+
 const statusOptions = [
   "Pending",
+  "Preorder",
   "Processing",
   "Shipped",
   "Delivered",
@@ -88,7 +92,7 @@ function Orders() {
           <option value="">All statuses</option>
           {statusOptions.map((option) => (
             <option key={option} value={option}>
-              {option}
+              {statusLabel(option)}
             </option>
           ))}
         </select>
@@ -120,8 +124,15 @@ function Orders() {
                   <td>#{order.id}</td>
                   <td>{order.customer_name || order.customer_email || "Guest"}</td>
                   <td>{formatMoney(order.total, currency)}</td>
-                  <td><span className="admin-badge">{order.status}</span></td>
-                  <td><span className="admin-badge">{order.payment_status === "paid" ? "Paid" : "Unpaid"}</span></td>
+                  <td><span className="admin-badge">{statusLabel(order.status)}</span></td>
+                  <td>
+                    <span className="admin-badge">{order.payment_status === "paid" ? "Paid" : "Unpaid"}</span>
+                    {order.order_type === "preorder" && order.payment_status !== "paid" && (
+                      <span className="admin-badge" style={{ marginLeft: "6px" }}>
+                        {order.payment_link_sent_at ? "Link sent" : "Link not sent"}
+                      </span>
+                    )}
+                  </td>
                   <td>{new Date(order.created_at).toLocaleDateString()}</td>
                   <td>
                     <div className="admin-actions">

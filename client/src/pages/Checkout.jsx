@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import AnimatedPage from '../components/motion/AnimatedPage.jsx';
 import { DEFAULT_CART_SIZE } from '../context/CartContext.jsx';
 import useCart from '../hooks/useCart.js';
@@ -14,7 +15,19 @@ const getCartSignature = (cartItems) =>
   JSON.stringify(cartItems.map((item) => [item.id, item.size, item.quantity]));
 
 function Checkout() {
-  const { cartItems, currency, subtotal, shipping, estimatedTax, grandTotal, refreshCartItems } = useCart();
+  const {
+    cartItems,
+    clearCart,
+    currency,
+    subtotal,
+    shipping,
+    estimatedTax,
+    grandTotal,
+    isPreorder,
+    preorderNote,
+    refreshCartItems,
+  } = useCart();
+  const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', address: '', city: '', postalCode: '', phone: '' });
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -48,7 +61,8 @@ function Checkout() {
     setIsSubmitting(true);
 
     const signature = getCartSignature(cartItems);
-    const pendingOrder = readPendingOrder();
+    // A pre-order has no payment step, so there is no unpaid order to resume.
+    const pendingOrder = isPreorder ? null : readPendingOrder();
 
     // Same cart as the last unpaid attempt: pay for that order again.
     if (pendingOrder?.orderId && pendingOrder.signature === signature) {
@@ -83,6 +97,14 @@ function Checkout() {
           phone: form.phone,
         },
       });
+
+      if (isPreorder) {
+        // Reserved, not paid: the order is saved, so the cart can be emptied.
+        clearCart();
+        clearPendingOrder();
+        navigate('/order-confirmation', { replace: true, state: { order } });
+        return;
+      }
 
       savePendingOrder(order.id, signature);
 
@@ -125,11 +147,19 @@ function Checkout() {
       <div className="av-container">
         <div className="border-b border-allavanchy-stone pb-8">
           <p className="av-eyebrow">Checkout</p>
-          <h1 className="av-heading-xl mt-3">Shipping Details</h1>
+          <h1 className="av-heading-xl mt-3">{isPreorder ? 'Reserve Your Pre-Order' : 'Shipping Details'}</h1>
         </div>
 
         <div className="grid gap-10 py-8 lg:grid-cols-[1fr_380px]">
           <form className="space-y-5" onSubmit={submitOrder}>
+            {isPreorder && (
+              <p className="border border-allavanchy-stone bg-allavanchy-pearl px-4 py-3 text-sm text-allavanchy-graphite">
+                This is a pre-order. Nothing is charged today. When your order is ready we will email you a secure
+                payment link, and your order will be processed once you pay.
+                {preorderNote ? ` ${preorderNote}` : ''}
+              </p>
+            )}
+
             {error && (
               <p className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
             )}
@@ -162,8 +192,20 @@ function Checkout() {
             </label>
 
             <button className="av-button-primary w-full" disabled={isSubmitting} type="submit">
-              {isSubmitting ? 'Redirecting to payment...' : 'Continue to Payment'}
+              {isPreorder
+                ? isSubmitting
+                  ? 'Reserving...'
+                  : 'Reserve My Pre-Order'
+                : isSubmitting
+                  ? 'Redirecting to payment...'
+                  : 'Continue to Payment'}
             </button>
+
+            <p className="text-xs text-allavanchy-graphite">
+              By placing your order you agree to our{' '}
+              <Link className="underline underline-offset-4" to="/shipping-policy">Shipping Policy</Link> and{' '}
+              <Link className="underline underline-offset-4" to="/return-policy">Return Policy</Link>.
+            </p>
           </form>
 
           <aside className="order-first border border-allavanchy-stone bg-allavanchy-pearl p-6 shadow-luxury-soft lg:order-none lg:sticky lg:top-28 lg:self-start">
@@ -202,7 +244,9 @@ function Checkout() {
             </div>
 
             <p className="mt-4 text-xs text-allavanchy-graphite">
-              You will be redirected to Paystack to pay securely.
+              {isPreorder
+                ? 'No payment is taken now. You will pay when we send your payment link.'
+                : 'You will be redirected to Paystack to pay securely.'}
             </p>
           </aside>
         </div>

@@ -324,6 +324,19 @@ export const updateOrderStatus = async (
   return response.data;
 };
 
+// Opens payment for a pre-order: reserves its stock and emails the customer.
+export const sendPaymentLink = async (id) => {
+  const response = await apiClient.post(
+    `/api/admin/orders/${id}/payment-link`,
+    {},
+    {
+      headers: getAuthHeaders(),
+    },
+  );
+
+  return response.data;
+};
+
 // =====================================================
 // SETTINGS
 // =====================================================

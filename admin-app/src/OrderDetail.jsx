@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getApiErrorMessage, getOrder, updateOrderStatus } from "./adminApi.js";
+import { getApiErrorMessage, getOrder, sendPaymentLink, updateOrderStatus } from "./adminApi.js";
 import { formatMoney, useCurrency } from "./money.js";
 import "./admin.css";
 
+// "Preorder" is the stored value; show it as "Pre-order".
+const statusLabel = (status) => (status === "Preorder" ? "Pre-order" : status);
+
 const statusOptions = [
   "Pending",
+  "Preorder",
   "Processing",
   "Shipped",
   "Delivered",
@@ -61,6 +65,30 @@ function OrderDetail() {
     }
   };
 
+  const sendLink = async () => {
+    const resend = Boolean(order.payment_link_sent_at);
+    const question = resend
+      ? "Send the payment link email again?"
+      : "This reserves stock for this pre-order and emails the customer a link to pay. Continue?";
+
+    if (!window.confirm(question)) return;
+
+    setIsSaving(true);
+
+    try {
+      const updatedOrder = await sendPaymentLink(order.id);
+      setOrder((currentOrder) => ({ ...currentOrder, ...updatedOrder }));
+      setStatus({ type: "success", message: `Payment link emailed to ${order.customer_email}` });
+    } catch (error) {
+      setStatus({
+        type: "error",
+        message: getApiErrorMessage(error, "Unable to send payment link"),
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <section className="admin-panel">
@@ -101,7 +129,18 @@ function OrderDetail() {
             <li><span>Name</span><span>{order.customer_name || "Guest"}</span></li>
             <li><span>Email</span><span>{order.customer_email || "—"}</span></li>
             <li><span>Placed</span><span>{new Date(order.created_at).toLocaleDateString()}</span></li>
+            <li><span>Type</span><span>{order.order_type === "preorder" ? "Pre-order" : "Standard"}</span></li>
             <li><span>Payment</span><span>{order.payment_status === "paid" ? "Paid" : "Unpaid"}</span></li>
+            {order.order_type === "preorder" && (
+              <li>
+                <span>Payment link</span>
+                <span>
+                  {order.payment_link_sent_at
+                    ? `Sent ${new Date(order.payment_link_sent_at).toLocaleString()}`
+                    : "Not sent yet"}
+                </span>
+              </li>
+            )}
             {order.paid_at && (
               <li><span>Paid on</span><span>{new Date(order.paid_at).toLocaleDateString()}</span></li>
             )}
@@ -123,11 +162,25 @@ function OrderDetail() {
             >
               {statusOptions.map((option) => (
                 <option key={option} value={option}>
-                  {option}
+                  {statusLabel(option)}
                 </option>
               ))}
             </select>
           </label>
+
+          {order.order_type === "preorder" &&
+            order.payment_status !== "paid" &&
+            order.status !== "Cancelled" && (
+              <button
+                className="admin-primary-button"
+                disabled={isSaving}
+                onClick={sendLink}
+                style={{ marginTop: "16px" }}
+                type="button"
+              >
+                {order.payment_link_sent_at ? "Resend payment link" : "Send payment link"}
+              </button>
+            )}
         </div>
       </div>
 

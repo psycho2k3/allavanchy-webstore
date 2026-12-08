@@ -106,7 +106,7 @@ select {
   }
 
   .av-product-card {
-    @apply rounded-luxury bg-allavanchy-pearl transition duration-500 ease-luxury hover:-translate-y-1;
+    @apply rounded-luxury bg-allavanchy-pearl;
   }
 
   .av-input {

@@ -14,6 +14,7 @@ function Cart() {
     estimatedTax,
     grandTotal,
     increaseQuantity,
+    isPreorder,
     refreshCartItems,
     removeItem,
     shipping,
@@ -47,6 +48,7 @@ function Cart() {
               {cartItems.map((item) => (
                 <CartItem
                   currency={currency}
+                  isPreorder={isPreorder}
                   item={item}
                   key={item.cartItemId}
                   onDecrease={() => decreaseQuantity(item.cartItemId)}
@@ -60,6 +62,7 @@ function Cart() {
               currency={currency}
               estimatedTax={estimatedTax}
               grandTotal={grandTotal}
+              isPreorder={isPreorder}
               shipping={shipping}
               subtotal={subtotal}
             />

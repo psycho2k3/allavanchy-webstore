@@ -1,6 +1,15 @@
 const Order = require("../models/Order");
 const Product = require("../models/Product");
+const SiteSettings = require("../models/SiteSettings");
+const User = require("../models/User");
+const { getCheckoutConfig } = require("../config/checkout");
+const { isMailConfigured, sendOrderEmail } = require("../services/orderMailer");
 const { isValidId, sendError } = require("../utils/http");
+const {
+    isPreorderMode,
+    getPreorderQuantityError,
+    buildPreorderConfirmationEmail
+} = require("../utils/preorder");
 
 const hasText = (value) => typeof value === "string" && value.trim().length > 0;
 
@@ -31,6 +40,10 @@ exports.createOrder = async (req, res) => {
                 message: "Shipping name, address, city, and phone are required"
             });
         }
+
+        // The server decides the mode; the browser's idea of it is never trusted.
+        const settings = await SiteSettings.getSettings();
+        const preorder = isPreorderMode(settings);
 
         const products = new Map();
         const lines = new Map();
@@ -112,9 +125,21 @@ exports.createOrder = async (req, res) => {
 
         }
 
-        // Check the combined quantity of every size against the stock.
+        // Check the combined quantity of every size against the stock. A
+        // pre-order is not limited by stock (none is reserved yet), only by
+        // a per-product cap.
         for (const [productKey, quantity] of requestedPerProduct) {
             const product = products.get(productKey);
+
+            if (preorder) {
+                const quantityError = getPreorderQuantityError(product.name, quantity);
+
+                if (quantityError) {
+                    return res.status(400).json({ message: quantityError });
+                }
+
+                continue;
+            }
 
             if (Number(product.stock) < quantity) {
                 return res.status(409).json({
@@ -125,6 +150,7 @@ exports.createOrder = async (req, res) => {
 
         const order = await Order.createWithItems({
             user_id,
+            preorder,
             items: [...lines.values()],
             shipping: {
                 name: shipping.name.trim(),
@@ -136,6 +162,29 @@ exports.createOrder = async (req, res) => {
                 phone: shipping.phone.trim()
             }
         });
+
+        // Best effort: the order exists either way, so a mail problem must
+        // not make the customer think their pre-order failed.
+        if (preorder && isMailConfigured()) {
+            try {
+                const customer = await User.findById(user_id);
+
+                if (customer && customer.email) {
+                    await sendOrderEmail({
+                        to: customer.email,
+                        ...buildPreorderConfirmationEmail({
+                            customerName: customer.name,
+                            orderId: order.id,
+                            total: order.total,
+                            currency: getCheckoutConfig().currency,
+                            note: settings.preorder_note
+                        })
+                    });
+                }
+            } catch (mailError) {
+                console.error(`Pre-order confirmation email failed for order ${order.id}:`, mailError);
+            }
+        }
 
         res.status(201).json(order);
 

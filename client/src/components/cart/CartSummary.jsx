@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { formatMoney } from '../../utils/money.js';
 
-function CartSummary({ currency, estimatedTax, grandTotal, shipping, subtotal }) {
+function CartSummary({ currency, estimatedTax, grandTotal, isPreorder = false, shipping, subtotal }) {
   const navigate = useNavigate();
 
   return (
@@ -28,8 +28,14 @@ function CartSummary({ currency, estimatedTax, grandTotal, shipping, subtotal })
         <span>{formatMoney(grandTotal, currency)}</span>
       </div>
 
+      {isPreorder && (
+        <p className="mt-5 text-xs text-allavanchy-graphite">
+          Pre-order: nothing is charged today. We will email you a payment link when your order is ready.
+        </p>
+      )}
+
       <button className="av-button-primary mt-8 w-full" onClick={() => navigate('/checkout')} type="button">
-        Proceed to Checkout
+        {isPreorder ? 'Continue to Pre-order' : 'Proceed to Checkout'}
       </button>
       <Link className="av-button-secondary mt-3 w-full" to="/shop">
         Continue Shopping

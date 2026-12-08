@@ -12,6 +12,8 @@ import "./admin.css";
 function SiteSettings() {
   const [form, setForm] = useState({
     site_mode: "full",
+    order_mode: "live",
+    preorder_note: "",
     landing_button_label: "",
     hero_eyebrow: "",
     hero_heading: "",
@@ -33,6 +35,8 @@ function SiteSettings() {
       setSettings(data);
       setForm({
         site_mode: data.site_mode || "full",
+        order_mode: data.order_mode || "live",
+        preorder_note: data.preorder_note || "",
         landing_button_label: data.landing_button_label || "",
         hero_eyebrow: data.hero_eyebrow || "",
         hero_heading: data.hero_heading || "",
@@ -157,6 +161,27 @@ function SiteSettings() {
             <option value="landing">Landing Page</option>
           </select>
         </label>
+
+        <label>
+          Ordering mode
+          <select className="admin-select" name="order_mode" onChange={updateField} value={form.order_mode}>
+            <option value="live">Live (customers pay at checkout)</option>
+            <option value="preorder">Pre-order (reserve now, pay when we send a link)</option>
+          </select>
+        </label>
+
+        {form.order_mode === "preorder" && (
+          <label>
+            Pre-order note (optional, shown to customers)
+            <input
+              name="preorder_note"
+              onChange={updateField}
+              placeholder="e.g. Estimated dispatch: March 2027"
+              type="text"
+              value={form.preorder_note}
+            />
+          </label>
+        )}
 
         <p className="admin-label" style={{ marginTop: "12px" }}>
           Landing page

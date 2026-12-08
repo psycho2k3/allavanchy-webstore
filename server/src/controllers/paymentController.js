@@ -4,6 +4,7 @@ const User = require("../models/User");
 const { getCheckoutConfig } = require("../config/checkout");
 const paystack = require("../services/paystack");
 const { isValidId } = require("../utils/http");
+const { isPaymentOpen } = require("../utils/preorder");
 
 const getStorefrontUrl = () =>
     (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
@@ -145,6 +146,13 @@ exports.initializePayment = async (req, res) => {
         if (order.status === "Cancelled") {
             return res.status(400).json({
                 message: "This order has been cancelled"
+            });
+        }
+
+        // A pre-order can only be paid after we have sent its payment link.
+        if (!isPaymentOpen(order)) {
+            return res.status(403).json({
+                message: "Payment for this pre-order is not open yet. We will email you a payment link when your order is ready."
             });
         }
 
