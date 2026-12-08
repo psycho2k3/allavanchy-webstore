@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import AnimatedPage from '../components/motion/AnimatedPage.jsx';
 import ProductCard from '../components/ui/ProductCard.jsx';
-import { getMaxQuantity } from '../context/CartContext.jsx';
+import { getMaxQuantity, PREORDER_MAX_QUANTITY } from '../context/CartContext.jsx';
+import { policyConfig } from '../data/policies.js';
 import useCart from '../hooks/useCart.js';
 import useAuth from '../hooks/useAuth.js';
 import useWishlist from '../hooks/useWishlist.js';
@@ -28,7 +29,7 @@ function ProductDetails() {
   const [justAdded, setJustAdded] = useState(false);
   const addedTimer = useRef(null);
 
-  const { addToCart, currency } = useCart();
+  const { addToCart, currency, isPreorder, preorderNote } = useCart();
   const { requireAuth } = useAuth();
   const { toggleWishlist, isInWishlist } = useWishlist();
 
@@ -129,9 +130,9 @@ function ProductDetails() {
   }
 
   const gallery = product.gallery.length ? product.gallery : [product.image];
-  const maxQuantity = Math.max(1, getMaxQuantity(product.stock));
-  const outOfStock = product.stock === 0;
-  const lowStock = !outOfStock && product.stock > 0 && product.stock <= LOW_STOCK_THRESHOLD;
+  const maxQuantity = isPreorder ? PREORDER_MAX_QUANTITY : Math.max(1, getMaxQuantity(product.stock));
+  const outOfStock = !isPreorder && product.stock === 0;
+  const lowStock = !isPreorder && !outOfStock && product.stock > 0 && product.stock <= LOW_STOCK_THRESHOLD;
   const favorited = product.id ? isInWishlist(product.id) : false;
 
   const handleAddToCart = () => {
@@ -324,7 +325,13 @@ function ProductDetails() {
                   onClick={handleAddToCart}
                   type="button"
                 >
-                  {outOfStock ? 'Out of Stock' : justAdded ? 'Added to Cart' : 'Add to Cart'}
+                  {outOfStock
+                    ? 'Out of Stock'
+                    : justAdded
+                      ? 'Added to Cart'
+                      : isPreorder
+                        ? 'Pre-order Now'
+                        : 'Add to Cart'}
                 </button>
 
                 <motion.button
@@ -350,6 +357,13 @@ function ProductDetails() {
                 </motion.button>
               </div>
 
+              {isPreorder && (
+                <p className="mt-3 text-xs text-allavanchy-graphite">
+                  Pre-order: nothing is charged today. We will email you a payment link when your order is ready.
+                  {preorderNote ? ` ${preorderNote}` : ''}
+                </p>
+              )}
+
               {/* Details */}
               <div className="mt-8 border-t border-allavanchy-stone">
                 <details className="group border-b border-allavanchy-stone py-4">
@@ -363,7 +377,10 @@ function ProductDetails() {
                     />
                   </summary>
                   <p className="mt-3 text-sm text-allavanchy-graphite">
-                    Complimentary returns within 14 days.
+                    Returns accepted within {policyConfig.returnWindow}.{' '}
+                    <Link className="underline underline-offset-4" to="/return-policy">
+                      Return Policy
+                    </Link>
                   </p>
                 </details>
               </div>

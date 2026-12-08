@@ -8,6 +8,7 @@ import Collections from '../pages/Collections.jsx';
 import Contact from '../pages/Contact.jsx';
 import FAQ from '../pages/FAQ.jsx';
 import Home from '../pages/Home.jsx';
+import LegalPage from '../pages/LegalPage.jsx';
 import MyOrders from '../pages/MyOrders.jsx';
 import NotFound from '../pages/NotFound.jsx';
 import OrderConfirmation from '../pages/OrderConfirmation.jsx';
@@ -16,6 +17,7 @@ import ProductDetails from '../pages/ProductDetails.jsx';
 import Profile from '../pages/Profile.jsx';
 import Shop from '../pages/Shop.jsx';
 import Wishlist from '../pages/Wishlist.jsx';
+import { privacyPolicy, returnPolicy, shippingPolicy } from '../data/policies.js';
 
 const router = createBrowserRouter([
   {
@@ -98,6 +100,18 @@ const router = createBrowserRouter([
       {
         path: 'faq',
         element: <FAQ />,
+      },
+      {
+        path: 'shipping-policy',
+        element: <LegalPage policy={shippingPolicy} />,
+      },
+      {
+        path: 'return-policy',
+        element: <LegalPage policy={returnPolicy} />,
+      },
+      {
+        path: 'privacy-policy',
+        element: <LegalPage policy={privacyPolicy} />,
       },
       {
         path: '*',

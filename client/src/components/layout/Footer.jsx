@@ -40,6 +40,15 @@ function Footer() {
             <li>
               <Link className="transition hover:text-allavanchy-stone" to="/faq">FAQ</Link>
             </li>
+            <li>
+              <Link className="transition hover:text-allavanchy-stone" to="/shipping-policy">Shipping Policy</Link>
+            </li>
+            <li>
+              <Link className="transition hover:text-allavanchy-stone" to="/return-policy">Return Policy</Link>
+            </li>
+            <li>
+              <Link className="transition hover:text-allavanchy-stone" to="/privacy-policy">Privacy Policy</Link>
+            </li>
           </ul>
         </div>
 
@@ -78,7 +87,9 @@ function Footer() {
           <p>Copyright 2026 ALLAVANCHY. All rights reserved.</p>
           <div className="flex gap-5">
             <Link className="transition hover:text-allavanchy-ivory" to="/contact">Client Services</Link>
-            <Link className="transition hover:text-allavanchy-ivory" to="/faq">Shipping & Returns</Link>
+            <Link className="transition hover:text-allavanchy-ivory" to="/shipping-policy">Shipping</Link>
+            <Link className="transition hover:text-allavanchy-ivory" to="/return-policy">Returns</Link>
+            <Link className="transition hover:text-allavanchy-ivory" to="/privacy-policy">Privacy</Link>
           </div>
         </div>
       </div>
