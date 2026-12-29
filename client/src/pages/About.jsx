@@ -1,7 +1,7 @@
 import AnimatedPage from '../components/motion/AnimatedPage.jsx';
 import Reveal from '../components/motion/Reveal.jsx';
 import { getImageUrl } from '../services/mediaService.js';
-import aboutPortraitImage from '../assets/images/about-portrait.webp';
+import aboutHandbagImage from '../assets/images/about-handbag.jpg';
 
 function About() {
   return (
@@ -33,9 +33,9 @@ function About() {
           <Reveal delay={0.1}>
             <div className="aspect-[4/5] overflow-hidden bg-allavanchy-mist">
               <img
-                alt="ALLAVANCHY model in a black double-breasted tuxedo, bow tie, sunglasses and leather gloves"
-                className="h-full w-full object-cover object-[center_15%]"
-                src={getImageUrl(aboutPortraitImage)}
+                alt="Black leather ALLAVANCHY shoulder bag with a crystal-trimmed flap on a mint background"
+                className="h-full w-full object-cover object-center"
+                src={getImageUrl(aboutHandbagImage)}
               />
             </div>
           </Reveal>
